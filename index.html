@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b5f73">
+<meta name="description" content="Gestión de reservas, pagos, gastos y disponibilidad de la casa de la costa.">
 <title>Alquileres · Casa de la costa</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Alquileres">
 <style>
 :root{--bg:#eef5f6;--card:#fff;--tx:#10303b;--mu:#68838d;--pr:#0b6b80;--pr2:#13a0a8;--ac:#f2a93b;--ok:#1d9a61;--er:#d24545;--bd:#d9e6e9;--in:#f5fafb;--sh:0 8px 24px rgba(11,70,85,.09)}
 [data-theme=dark]{--bg:#08161c;--card:#10262e;--tx:#e5f1f3;--mu:#86a3ad;--pr:#35bcc4;--pr2:#1b8f98;--bd:#1f3e48;--in:#0b1d24;--sh:0 8px 24px rgba(0,0,0,.45)}
@@ -112,7 +120,7 @@ label{display:block;font-size:13px;color:var(--mu);margin-bottom:10px}
 <div id="m2"><div id="mb2"></div></div>
 <div id="toast"></div>
 <script>
-const VERSION='2.2.0',KEY='alquileres.costa.v1',VER_KEY='alquileres.costa.ver';
+const VERSION='2.3.0',KEY='alquileres.costa.v1',VER_KEY='alquileres.costa.ver';
 const DEFAULT_TASKS=['Limpieza general','Cambiar sábanas y toallas','Revisar gas y termotanque','Revisar heladera y alacenas','Verificar llaves y controles'];
 const D={
   set:{
@@ -132,7 +140,9 @@ const D={
 };
 let S=load(),tab='home',q='',flt='all',cy=new Date().getFullYear(),cm=new Date().getMonth(),balYear=new Date().getFullYear();
 let updateStatus='Versión local v'+VERSION;
+let deferredPrompt=null;
 const $=s=>document.querySelector(s);
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 
 function load(){
   try{
@@ -214,7 +224,7 @@ async function boot(){
       const ctrl=new AbortController();
       const timer=setTimeout(()=>ctrl.abort(),2500);
       const sep=remoteUrl.includes('?')?'&':'?';
-      const resp=await fetch(remoteUrl+sep+'_v='+Date.now(),{cache:'no-store',signal:ctrl.signal});
+      const resp=await fetch(remoteUrl+sep+'_app_version_check='+Date.now(),{cache:'no-store',signal:ctrl.signal});
       clearTimeout(timer);
       if(resp.ok){
         const html=await resp.text();
@@ -250,6 +260,29 @@ async function boot(){
   $('#splash').classList.add('hide');
   if(updatedMsg)setTimeout(()=>toast(updatedMsg),350);
 }
+
+let lastUpdCheck=Date.now();
+async function backgroundUpdateCheck(){
+  if(document.hidden||!navigator.onLine)return;
+  if(tab==='set'||$('#m').classList.contains('on')||$('#m2').classList.contains('on')||$('#lock').classList.contains('on'))return;
+  const url=(S.set.updateUrl||'').trim()||(location.protocol.startsWith('http')?location.href.split('#')[0]:'');
+  if(!url)return;
+  try{
+    const sep=url.includes('?')?'&':'?';
+    const r=await fetch(url+sep+'_app_version_check='+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;
+    const html=await r.text();
+    const m=html.match(/VERSION='([^']+)'/);
+    if(m&&m[1]!==VERSION){toast('Actualizando a v'+m[1]+'…');setTimeout(()=>location.reload(),600);}
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  const now=Date.now();
+  if(now-lastUpdCheck<5*60*1000)return;
+  lastUpdCheck=now;
+  backgroundUpdateCheck();
+});
 
 function status(r){
   const t=today();
@@ -475,7 +508,8 @@ function vSet(){
     '</div>'+
     '<div class="card"><h2>💲 Tarifas</h2><p class="mu" style="margin-top:0">Dejá en 0 las que no uses. Al cargar una reserva se calcula combinando años, meses, quincenas, semanas y días.</p><div class="two"><label>Por día<input id="r1" type="number" min="0" value="'+R.day+'"></label><label>Por semana (7)<input id="r2" type="number" min="0" value="'+R.week+'"></label><label>Por quincena (15)<input id="r3" type="number" min="0" value="'+R.fort+'"></label><label>Por mes (30)<input id="r4" type="number" min="0" value="'+R.month+'"></label></div><label>Por año (365)<input id="r5" type="number" min="0" value="'+R.year+'"></label></div>'+
     '<div class="card"><h2>💬 Mensajes de WhatsApp</h2><p class="mu" style="margin-top:0">Variables: {nombre} {casa} {ingreso} {egreso} {hora_in} {hora_out} {noches} {saldo} {total} {direccion} {wifi} {wifi_clave}</p><label>Bienvenida<textarea id="mw" rows="5">'+esc(s.welcome)+'</textarea></label><label>Agradecimiento al terminar<textarea id="mt" rows="4">'+esc(s.thanks)+'</textarea></label><label>Recordatorio de saldo<textarea id="md" rows="3">'+esc(s.debt)+'</textarea></label></div>'+
-    '<div class="card"><h2>🔄 Actualización remota (opcional)</h2><p class="mu" style="margin-top:0">Si subís la app a una web (GitHub Pages, Vercel, etc.), pegá el link acá para que busque cambios al abrir sin reinstalar el APK.</p><label>URL de actualización<input id="sup" type="url" value="'+esc(s.updateUrl)+'" placeholder="https://tu-usuario.github.io/alquileres/"></label></div>'+
+    '<div class="card"><h2>🔄 Actualización remota</h2><p class="mu" style="margin-top:0">Si publicás la app en una web (GitHub Pages, Vercel, etc.), pegá el link acá. Al abrirla busca cambios y se actualiza sola, sin perder los datos. Si lo dejás vacío y la app ya está publicada, usa su propia dirección.</p><label>URL de actualización<input id="sup" type="url" value="'+esc(s.updateUrl)+'" placeholder="https://tu-usuario.github.io/alquileres/"></label></div>'+
+    '<div class="card"><h2>📲 Instalar en el celular</h2><p class="mu" style="margin-top:0">'+(isStandalone()?'Ya está instalada y funcionando como app.':'Agregala a la pantalla de inicio para abrirla sin la barra del navegador.')+'</p><div class="btns" style="margin:0">'+(isStandalone()?'':'<button class="btn" data-act="install">Instalar app</button>')+'</div><p class="mu" style="margin:10px 0 0;font-size:12px">En iPhone: abrí en Safari → Compartir → “Agregar a pantalla de inicio”.</p></div>'+
     '<div class="btns" style="margin:0 0 14px"><button class="btn" data-act="saveSet">Guardar ajustes</button></div>'+
     '<div class="card"><h2>🔒 Seguridad</h2><p class="mu" style="margin-top:0">Clave de la app: '+(s.pin?'<b class="ok">activada</b>':'<b>sin clave</b>')+'</p><div class="btns" style="margin:0"><button class="btn s" data-act="pin">'+(s.pin?'Cambiar clave':'Crear clave')+'</button>'+(s.pin?'<button class="btn s" data-act="nopin">Quitar clave</button>':'')+'</div></div>'+
     '<div class="card"><h2>💾 Copia de seguridad y exportación</h2><p class="mu" style="margin-top:0">Los datos se guardan localmente en este dispositivo. Descargá una copia seguido o exportá a Excel/CSV.</p><div class="btns" style="margin:0"><button class="btn s" data-act="exp">Copia JSON</button><button class="btn s" data-act="csv">Exportar CSV</button><button class="btn s" data-act="imp">Restaurar</button><button class="btn x" data-act="wipe">Borrar todo</button></div><input id="imf" type="file" accept=".json,application/json" hidden></div>'+
@@ -643,6 +677,18 @@ document.addEventListener('click',async e=>{
       if(save()){toast('Ajustes guardados');tab='home';render();scrollTo(0,0)}
       break;
     }
+    case 'install':{
+      if(deferredPrompt){
+        deferredPrompt.prompt();
+        const ch=await deferredPrompt.userChoice;
+        deferredPrompt=null;
+        toast(ch&&ch.outcome==='accepted'?'Instalando la app…':'Instalación cancelada');
+        if(tab==='set')vSet();
+      }else{
+        info('Para instalar: abrí el menú del navegador (⋮ o Compartir) y elegí “Instalar app” o “Agregar a pantalla de inicio”.');
+      }
+      break;
+    }
     case 'pin':pinForm();break;
     case 'savePin':{const p=$('#p1').value;if(!/^\d{4,8}$/.test(p))return toast('Usá entre 4 y 8 números');if(p!==$('#p2').value)return toast('Las claves no coinciden');S.set.pin=hash(p);if(save()){closeM();toast('Clave guardada');render()}break}
     case 'nopin':if(await ask('¿Quitar la clave de la app?','Quitar')){S.set.pin='';save();toast('Clave quitada');render()}break;
@@ -690,6 +736,15 @@ addEventListener('popstate',()=>{
   if($('#m').classList.contains('on')){ask('¿Salir de esta ventana? Se pierde lo que no guardaste.','Salir').then(ok=>{if(ok)closeM()});return}
   ask('¿Salir de la app?','Salir').then(ok=>{if(!ok)return;history.go(-2);setTimeout(()=>toast('Para salir usá el botón de inicio del celular'),500)});
 });
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(tab==='set')vSet()});
+addEventListener('appinstalled',()=>{deferredPrompt=null;toast('App instalada');if(tab==='set')vSet()});
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js',{scope:'./'})
+      .then(reg=>reg.update().catch(()=>{}))
+      .catch(()=>{});
+  });
+}
 boot();
 </script>
 </body>
