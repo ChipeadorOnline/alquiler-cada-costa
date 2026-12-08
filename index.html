@@ -77,6 +77,13 @@ label{display:block;font-size:13px;color:var(--mu);margin-bottom:10px}
 .chk{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--bd);cursor:pointer;margin:0;color:var(--tx);font-size:14px}
 .chk:last-child{border:0}.chk input{width:20px;height:20px;margin:0;accent-color:var(--pr)}
 .chk.done span{text-decoration:line-through;color:var(--mu)}
+#inst{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(135deg,#0b6b80,#13a0a8);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+#inst[hidden]{display:none}
+#inst .it{flex:1;min-width:0;font-size:12.5px;line-height:1.3}
+#inst .it b{display:block;font-size:14px}
+#inst .it span{opacity:.9}
+#inst .go{border:0;border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:#f2a93b;color:#3a2500;white-space:nowrap;cursor:pointer}
+#inst .x{border:0;background:rgba(255,255,255,.16);color:#fff;width:30px;height:30px;border-radius:50%;font-size:15px;cursor:pointer;line-height:1}
 #splash{position:fixed;inset:0;z-index:120;background:linear-gradient(160deg,#084757,#0b6b80 55%,#13a0a8);display:flex;align-items:center;justify-content:center;padding:28px;color:#fff;text-align:center;transition:opacity .35s ease,visibility .35s ease}
 #splash.hide{opacity:0;visibility:hidden;pointer-events:none}
 #splash .sbox{width:100%;max-width:320px}
@@ -107,6 +114,11 @@ label{display:block;font-size:13px;color:var(--mu);margin-bottom:10px}
 </div>
 <div id="lock"><div class="box"><div style="font-size:54px">🏖️</div><h2>Casa de la costa</h2><p>Ingresá tu clave</p><input id="lk" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"><button class="btn" style="background:#f2a93b;color:#3a2500;width:100%" data-act="unlock">Entrar</button><p id="lke" style="min-height:22px"></p><small id="lkv"></small></div></div>
 <header><div class="t"><h1 id="hT">Casa de la costa</h1><small id="hS"></small></div><button class="ib" data-act="theme" id="thb" aria-label="Cambiar modo día o noche">🌙</button></header>
+<div id="inst" hidden>
+  <div class="it"><b id="ibT"></b><span id="ibS"></span></div>
+  <button class="go" id="ibB" data-act="installBanner">Instalar</button>
+  <button class="x" data-act="dismissInstall" aria-label="Cerrar aviso">✕</button>
+</div>
 <main id="main"></main>
 <button class="fab" data-act="new" aria-label="Nueva reserva">+</button>
 <nav>
@@ -120,7 +132,7 @@ label{display:block;font-size:13px;color:var(--mu);margin-bottom:10px}
 <div id="m2"><div id="mb2"></div></div>
 <div id="toast"></div>
 <script>
-const VERSION='2.3.0',KEY='alquileres.costa.v1',VER_KEY='alquileres.costa.ver';
+const VERSION='2.3.1',KEY='alquileres.costa.v1',VER_KEY='alquileres.costa.ver';
 const DEFAULT_TASKS=['Limpieza general','Cambiar sábanas y toallas','Revisar gas y termotanque','Revisar heladera y alacenas','Verificar llaves y controles'];
 const D={
   set:{
@@ -143,6 +155,36 @@ let updateStatus='Versión local v'+VERSION;
 let deferredPrompt=null;
 const $=s=>document.querySelector(s);
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const INST_KEY='alquileres.costa.inst';
+const isInApp=()=>/WhatsApp|FBAN|FBAV|Instagram|Line\/|Twitter/i.test(navigator.userAgent);
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const instDismissed=()=>{try{return localStorage.getItem(INST_KEY)==='1'}catch(e){return false}};
+function openInChrome(){
+  const u=location.host+location.pathname+location.search;
+  location.href='intent://'+u+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
+}
+function installHelp(){
+  const ios=isIOS(),inapp=isInApp();
+  let h;
+  if(ios&&inapp)h='<h3>Abrir en Safari</h3><p>Estás dentro de WhatsApp. Para instalar la app:</p><ol><li>Tocá <b>•••</b> o <b>Compartir</b> arriba.</li><li>Elegí <b>Abrir en Safari</b>.</li><li>En Safari tocá <b>Compartir</b> → <b>Agregar a pantalla de inicio</b>.</li></ol>';
+  else if(ios)h='<h3>Instalar en iPhone</h3><p>En Safari:</p><ol><li>Tocá <b>Compartir</b> (el cuadradito con la flecha).</li><li>Bajá y elegí <b>Agregar a pantalla de inicio</b>.</li><li>Tocá <b>Agregar</b>.</li></ol>';
+  else if(inapp)h='<h3>Abrir en Chrome</h3><p>El navegador de WhatsApp no permite instalar apps. Abrí esta página en Chrome:</p><ol><li>Tocá el menú <b>⋮</b>.</li><li>Elegí <b>Abrir en Chrome</b>.</li><li>En Chrome tocá <b>Instalar app</b>.</li></ol>';
+  else h='<h3>Instalar la app</h3><p>En Chrome:</p><ol><li>Tocá el menú <b>⋮</b>.</li><li>Elegí <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>.</li></ol><p class="mu">Si no aparece, esperá unos segundos y volvé a abrir el menú.</p>';
+  modal(h+'<div class="btns"><button class="btn" data-act="close">Entendido</button></div>','c');
+}
+function renderInstallBanner(){
+  const el=$('#inst');if(!el)return;
+  if(isStandalone()||instDismissed()){el.hidden=true;return}
+  el.hidden=false;
+  const inapp=isInApp(),ios=isIOS();
+  let t,s,b,mode;
+  if(inapp&&!ios){t='Abrí en Chrome para instalarla';s='El navegador de WhatsApp no permite instalar apps.';b='Abrir en Chrome';mode='chrome'}
+  else if(inapp&&ios){t='Abrí en Safari para instalarla';s='El navegador de WhatsApp no permite instalar apps.';b='Ver cómo';mode='help'}
+  else if(deferredPrompt){t='Instalá la app';s='Queda en tu pantalla de inicio y abre más rápido.';b='Instalar';mode='prompt'}
+  else if(ios){t='Instalala en tu iPhone';s='Compartir → Agregar a pantalla de inicio.';b='Ver cómo';mode='help'}
+  else{t='Instalá la app';s='Menú ⋮ → Instalar app.';b='Ver cómo';mode='help'}
+  $('#ibT').textContent=t;$('#ibS').textContent=s;$('#ibB').textContent=b;$('#ibB').dataset.mode=mode;
+}
 
 function load(){
   try{
@@ -254,6 +296,7 @@ async function boot(){
 
   lockCheck();
   render();
+  renderInstallBanner();
   await animateTo(86,'Preparando calendario y balance…',360);
   await animateTo(100,'¡Listo!',340);
   await wait(240);
@@ -677,15 +720,32 @@ document.addEventListener('click',async e=>{
       if(save()){toast('Ajustes guardados');tab='home';render();scrollTo(0,0)}
       break;
     }
+    case 'installBanner':{
+      const mode=el.dataset.mode;
+      if(mode==='prompt'&&deferredPrompt){
+        deferredPrompt.prompt();
+        const ch=await deferredPrompt.userChoice;
+        deferredPrompt=null;
+        toast(ch&&ch.outcome==='accepted'?'Instalando la app…':'Instalación cancelada');
+        renderInstallBanner();
+      }else if(mode==='chrome'){
+        openInChrome();
+      }else{
+        installHelp();
+      }
+      break;
+    }
+    case 'dismissInstall':{try{localStorage.setItem(INST_KEY,'1')}catch(e){}$('#inst').hidden=true;break}
     case 'install':{
       if(deferredPrompt){
         deferredPrompt.prompt();
         const ch=await deferredPrompt.userChoice;
         deferredPrompt=null;
         toast(ch&&ch.outcome==='accepted'?'Instalando la app…':'Instalación cancelada');
+        renderInstallBanner();
         if(tab==='set')vSet();
       }else{
-        info('Para instalar: abrí el menú del navegador (⋮ o Compartir) y elegí “Instalar app” o “Agregar a pantalla de inicio”.');
+        installHelp();
       }
       break;
     }
@@ -736,8 +796,8 @@ addEventListener('popstate',()=>{
   if($('#m').classList.contains('on')){ask('¿Salir de esta ventana? Se pierde lo que no guardaste.','Salir').then(ok=>{if(ok)closeM()});return}
   ask('¿Salir de la app?','Salir').then(ok=>{if(!ok)return;history.go(-2);setTimeout(()=>toast('Para salir usá el botón de inicio del celular'),500)});
 });
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(tab==='set')vSet()});
-addEventListener('appinstalled',()=>{deferredPrompt=null;toast('App instalada');if(tab==='set')vSet()});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;renderInstallBanner();if(tab==='set')vSet()});
+addEventListener('appinstalled',()=>{deferredPrompt=null;toast('App instalada');renderInstallBanner();if(tab==='set')vSet()});
 if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
   addEventListener('load',()=>{
     navigator.serviceWorker.register('sw.js',{scope:'./'})
